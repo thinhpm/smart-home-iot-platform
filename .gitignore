@@ -1,11 +1,29 @@
-*.[mM][dD]
-*.pdf
-*.doc*
-*.ppt*
-*.drawio
+# Local documents and implementation plans
 docs/
-.agents/
-.learnings/
+.agents/plans/
+implementation-plans/
+implementation_plans/
+implementation-plan*.md
+implementation_plan*.md
+IMPLEMENTATION[-_]PLAN*.[mM][dD]
+*.[pP][dD][fF]
+*.[dD][oO][cC]
+*.[dD][oO][cC][xX]
+*.[dD][oO][cC][mM]
+*.[dD][oO][tT]
+*.[dD][oO][tT][xX]
+*.[dD][oO][tT][mM]
+*.[pP][pP][tT]
+*.[pP][pP][tT][xX]
+*.[pP][pP][tT][mM]
+*.[pP][pP][sS]
+*.[pP][pP][sS][xX]
+*.[pP][pP][sS][mM]
+*.[pP][oO][tT]
+*.[pP][oO][tT][xX]
+*.[pP][oO][tT][mM]
+
+# Secrets, runtime data and generated files
 .env*
 !.env.example
 runtime/
