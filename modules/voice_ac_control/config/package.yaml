@@ -1,0 +1,18 @@
+template:
+  - switch:
+      - name: Voice AC Power
+        unique_id: voice_ac_control_power
+        availability: "{{ states('climate.voice_ac') in ['off', 'cool', 'heat', 'heat_cool', 'dry', 'fan_only', 'auto'] }}"
+        state: "{{ not is_state('climate.voice_ac', 'off') }}"
+        turn_on:
+          - condition: template
+            value_template: "{{ is_state('climate.voice_ac', 'off') }}"
+          - action: climate.turn_on
+            target:
+              entity_id: climate.voice_ac
+        turn_off:
+          - condition: template
+            value_template: "{{ has_value('climate.voice_ac') and not is_state('climate.voice_ac', 'off') }}"
+          - action: climate.turn_off
+            target:
+              entity_id: climate.voice_ac

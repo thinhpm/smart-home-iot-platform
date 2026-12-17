@@ -1,0 +1,39 @@
+pipeline {
+  agent { label 'orange-pi-private' }
+  options { disableConcurrentBuilds(); skipDefaultCheckout() }
+  parameters {
+    string(name: 'APPROVED_SHA256', description: 'Digest from a verified v0.1.0 build')
+  }
+  stages {
+    stage('Fetch release') {
+      steps {
+        sh '''
+          set -eu
+          echo "$APPROVED_SHA256" | grep -Ex '[a-f0-9]{64}'
+          file=smart-home-iot-platform-v0.1.0.tar.gz
+          curl -fsSL --proto '=https' --max-time 120 -o "$file" "https://github.com/$RELEASE_REPOSITORY/releases/download/v0.1.0/$file"
+          echo "$APPROVED_SHA256  $file" | sha256sum -c -
+        '''
+      }
+    }
+    stage('Approve') {
+      steps {
+        timeout(time: 30, unit: 'MINUTES') {
+          input message: "Deploy v0.1.0 with digest ${params.APPROVED_SHA256}?"
+        }
+      }
+    }
+    stage('Deploy and verify') {
+      steps {
+        withCredentials([string(credentialsId: 'home-assistant-token', variable: 'HA_TOKEN')]) {
+          sh '''
+            set +x
+            file="$PWD/smart-home-iot-platform-v0.1.0.tar.gz"
+            cd "$TRUSTED_PROJECT_DIR" || exit 1
+            python3 -m scripts.deploy "$file" "$APPROVED_SHA256"
+          '''
+        }
+      }
+    }
+  }
+}
