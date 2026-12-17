@@ -1,0 +1,9 @@
+module:
+  id: voice_ac_control
+  name: Voice AC Control
+  version: 0.1.0
+  enabled: true
+  dependencies: [home_assistant, google_assistant, panasonic_comfort_cloud]
+  capabilities: [power_on, power_off]
+  configuration:
+    package: config/package.yaml

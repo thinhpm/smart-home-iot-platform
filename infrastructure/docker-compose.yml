@@ -1,0 +1,16 @@
+name: smart-home
+services:
+  homeassistant:
+    image: ghcr.io/home-assistant/home-assistant:2026.3.4
+    network_mode: host
+    restart: unless-stopped
+    environment:
+      TZ: ${TZ:-Etc/UTC}
+    volumes:
+      - ../runtime/config:/config
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request as u; u.urlopen('http://127.0.0.1:8123/', timeout=5)"]
+      interval: 30s
+      timeout: 10s
+      retries: 4
+      start_period: 120s
