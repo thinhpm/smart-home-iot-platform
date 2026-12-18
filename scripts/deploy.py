@@ -1,21 +1,19 @@
 """Run on the trusted host against an approved checkout."""
-import fcntl
+
 import hashlib
-import tarfile
 import json
 import os
+import re
 import subprocess
-import sys
+import tarfile
 import tempfile
 import time
 import urllib.error
 import urllib.request
 from pathlib import Path
 
-from scripts.release import MODULE, NAME, PACKAGE, ROOT, build
-
-CONFIG = ROOT / "runtime/config"
-COMPOSE = ["docker", "compose", "-f", str(ROOT / "infrastructure/docker-compose.yml")]
+from scripts.provisioning import COMPOSE, CONFIG
+from scripts.release import MODULE, NAME, PACKAGE, build
 
 
 def atomic_write(path: Path, data: bytes | None) -> None:
@@ -27,8 +25,8 @@ def atomic_write(path: Path, data: bytes | None) -> None:
     os.replace(stream.name, path)
 
 
-def healthy(token: str, enabled: bool) -> bool:
-    for entity in ["climate.voice_ac", "switch.voice_ac_power"]:
+def healthy(token: str, enabled: bool, climate: str) -> bool:
+    for entity in [climate, "switch.voice_ac_power"]:
         request = urllib.request.Request(
             "http://127.0.0.1:8123/api/states/" + entity,
             headers={"Authorization": "Bearer " + token},
@@ -47,14 +45,34 @@ def healthy(token: str, enabled: bool) -> bool:
     return True
 
 
-def activate(enabled: bool) -> None:
-    subprocess.run(COMPOSE + ["exec", "-T", "homeassistant", "python", "-m",
-                   "homeassistant", "--script", "check_config", "-c", "/config"],
-                   check=True, timeout=240, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    subprocess.run(COMPOSE + ["restart", "homeassistant"], check=True, timeout=90)
+def activate(enabled: bool, climate: str) -> None:
+    child_env = {k: v for k, v in os.environ.items() if k != "HA_TOKEN"}
+    subprocess.run(
+        COMPOSE
+        + [
+            "exec",
+            "-T",
+            "homeassistant",
+            "python",
+            "-m",
+            "homeassistant",
+            "--script",
+            "check_config",
+            "-c",
+            "/config",
+        ],
+        env=child_env,
+        check=True,
+        timeout=240,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    subprocess.run(
+        COMPOSE + ["restart", "homeassistant"], env=child_env, check=True, timeout=90
+    )
     for _ in range(40):
         try:
-            if healthy(os.environ["HA_TOKEN"], enabled):
+            if healthy(os.environ["HA_TOKEN"], enabled, climate):
                 return
         except (OSError, ValueError, KeyError):
             pass
@@ -62,28 +80,68 @@ def activate(enabled: bool) -> None:
     raise RuntimeError("Home Assistant health check failed")
 
 
-def apply(config: Path, data: bytes | None) -> None:
+def source_entity(data: bytes | None, default: str) -> str:
+    found = re.search(rb"entity_id: (climate[.][a-z0-9_]+)\s", data or b"")
+    return found[1].decode() if found else default
+
+
+def snapshot(config: Path) -> Path:
+    target = config / "packages" / PACKAGE
+    if target.is_symlink() or target.parent.is_symlink():
+        raise ValueError("Unexpected managed path")
+    backup = config.parent / "backups" / str(time.time_ns())
+    backup.mkdir(parents=True, mode=0o700)
+    if target.exists():
+        atomic_write(backup / PACKAGE, target.read_bytes())
+    else:
+        atomic_write(backup / "absent", b"")
+    return backup
+
+
+def history(config: Path) -> list[Path]:
+    return sorted(
+        (
+            p
+            for p in (config.parent / "backups").glob("*")
+            if p.name.isdigit()
+            and p.is_dir()
+            and not p.is_symlink()
+            and ((p / PACKAGE).is_file() or (p / "absent").is_file())
+        ),
+        reverse=True,
+    )
+
+
+def apply(config: Path, data: bytes | None, climate: str) -> None:
     target = config / "packages" / PACKAGE
     if target.is_symlink() or target.parent.is_symlink():
         raise ValueError("Unexpected managed path")
     previous = target.read_bytes() if target.exists() else None
+    pending = config.parent / "activation.pending"
+    if previous == data and pending.exists():
+        activate(data is not None, climate)
+        pending.unlink()
+        return
     if previous == data:
-        if not healthy(os.environ["HA_TOKEN"], data is not None):
+        if not healthy(os.environ["HA_TOKEN"], data is not None, climate):
             raise RuntimeError("Unchanged deployment is unhealthy")
         return
-    backup = config.parent / "backups" / str(time.time_ns())
-    backup.mkdir(parents=True, mode=0o700)
-    atomic_write(backup / (PACKAGE if previous is not None else "absent"), previous or b"")
+    snapshot(config)
+    atomic_write(pending, b"")
     atomic_write(target, data)
     try:
-        activate(data is not None)
+        activate(data is not None, climate)
+        pending.unlink()
     except BaseException:
         atomic_write(target, previous)
-        activate(previous is not None)
+        activate(previous is not None, source_entity(previous, climate))
+        pending.unlink()
         raise
 
 
-def deploy(archive: Path, approved: str) -> None:
+def deploy(archive: Path, approved: str, climate: str) -> None:
+    if not re.fullmatch(r"climate[.][a-z0-9_]+", climate):
+        raise ValueError("Invalid climate entity")
     if not os.environ.get("HA_TOKEN"):
         raise ValueError("Missing HA_TOKEN")
     with tempfile.TemporaryDirectory() as folder:
@@ -96,14 +154,24 @@ def deploy(archive: Path, approved: str) -> None:
             if remote.getnames() != local.getnames():
                 raise ValueError("Unexpected release contents")
             for entry in remote:
-                if (not entry.isfile() or entry.size != local.getmember(entry.name).size
-                        or remote.extractfile(entry).read() != local.extractfile(entry.name).read()):
+                if (
+                    not entry.isfile()
+                    or entry.size != local.getmember(entry.name).size
+                    or remote.extractfile(entry).read()
+                    != local.extractfile(entry.name).read()
+                ):
                     raise ValueError("Source mismatch")
-            data = local.extractfile(PACKAGE).read() if PACKAGE in local.getnames() else None
-    with (CONFIG.parent / "deployment.lock").open("a") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        apply(CONFIG, data)
+            data = (
+                local.extractfile(PACKAGE).read()
+                if PACKAGE in local.getnames()
+                else None
+            )
+    if data is not None:
+        data = data.replace(b"climate.voice_ac", climate.encode())
+    apply(CONFIG, data, climate)
 
 
 if __name__ == "__main__":
-    deploy(Path(sys.argv[1]), sys.argv[2])
+    raise SystemExit(
+        "Use ./setup.sh deploy --archive PATH --sha256 DIGEST to acquire the deployment lock."
+    )

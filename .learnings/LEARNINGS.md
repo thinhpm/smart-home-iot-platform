@@ -9,3 +9,7 @@ For the first pull request in an empty repository, use an empty base commit so e
 ## [LRN-20261217-003] correction
 
 Track project Markdown and agent logs. Use targeted document exclusions and verify both tracked and ignored paths before pushing.
+
+## [LRN-20261218-001] best_practice
+
+Confirm the registry ID as well as the selected climate entity. Verify generic release bytes before rendering a local entity mapping. Recheck live conditions on resume.

@@ -30,7 +30,7 @@ pipeline {
             set +x
             file="$PWD/smart-home-iot-platform-v0.1.0.tar.gz"
             cd "$TRUSTED_PROJECT_DIR" || exit 1
-            python3 -m scripts.deploy "$file" "$APPROVED_SHA256"
+            ./setup.sh deploy --non-interactive --archive "$file" --sha256 "$APPROVED_SHA256"
           '''
         }
       }

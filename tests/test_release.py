@@ -38,11 +38,11 @@ def test_package_only(config, monkeypatch):
     activate = Mock()
     monkeypatch.setattr(deploy, "activate", activate)
     with pytest.raises(ValueError, match="Digest"):
-        deploy.deploy(archive, "0" * 64)
+        deploy.deploy(archive, "0" * 64, "climate.voice_ac")
     activate.assert_not_called()
     assert not (config.parent / "backups").exists()
-    deploy.deploy(archive, digest)
-    activate.assert_called_once_with(True)
+    deploy.deploy(archive, digest, "climate.voice_ac")
+    activate.assert_called_once_with(True, "climate.voice_ac")
     assert (config / "packages" / release.PACKAGE).read_bytes() == (
         release.MODULE / "config/package.yaml").read_bytes()
 
@@ -56,7 +56,7 @@ def test_rollback(config, monkeypatch, previous):
     activate = Mock(side_effect=[RuntimeError("unhealthy"), None])
     monkeypatch.setattr(deploy, "activate", activate)
     with pytest.raises(RuntimeError, match="unhealthy"):
-        deploy.apply(config, b"new")
+        deploy.apply(config, b"new", "climate.voice_ac")
     assert activate.call_count == 2
     assert (target.read_bytes() if target.exists() else None) == previous
     assert private.read_text() == "untouched"
@@ -73,7 +73,7 @@ def test_disable(config, monkeypatch):
     target.write_text("previous")
     release.build(source, config.parent)
     archive = config.parent / release.NAME
-    deploy.deploy(archive, hashlib.sha256(archive.read_bytes()).hexdigest())
+    deploy.deploy(archive, hashlib.sha256(archive.read_bytes()).hexdigest(), "climate.voice_ac")
     assert not target.exists()
 
 
@@ -85,7 +85,7 @@ def test_health(monkeypatch, states, expected):
     from io import BytesIO
     responses = [BytesIO(('{"state":"' + state + '"}').encode()) for state in states]
     monkeypatch.setattr(deploy.urllib.request, "urlopen", Mock(side_effect=responses))
-    assert deploy.healthy("fixture", True) is expected
+    assert deploy.healthy("fixture", True, "climate.voice_ac") is expected
 
 
 def test_invalid_yaml(tmp_path):
@@ -104,5 +104,5 @@ def test_untrusted_content(config, monkeypatch):
     release.build(source, config.parent)
     archive = config.parent / release.NAME
     with pytest.raises(ValueError, match="Source"):
-        deploy.deploy(archive, hashlib.sha256(archive.read_bytes()).hexdigest())
+        deploy.deploy(archive, hashlib.sha256(archive.read_bytes()).hexdigest(), "climate.voice_ac")
     assert not (config.parent / "backups").exists()

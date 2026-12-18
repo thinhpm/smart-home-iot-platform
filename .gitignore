@@ -44,3 +44,4 @@ __pycache__/
 dist/
 build/
 *.tar.gz
+.ruff_cache/
