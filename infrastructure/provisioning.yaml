@@ -1,0 +1,6 @@
+timezone: Asia/Ho_Chi_Minh
+startup_timeout: 300
+backup_retention: 5
+integrations:
+  hacs: true
+  panasonic: true

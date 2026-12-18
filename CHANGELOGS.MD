@@ -1,5 +1,9 @@
 # Changelog
 
+## 2026-12-18
+
+- **Automated provisioning** — Add resumable setup, verified component installation, local Panasonic device selection, package snapshots and a shared Jenkins deployment command. LRN-20261218-001, ERR-20261218-001.
+
 ## 2026-12-17
 
 - **Pull request workflow** — Added a dedicated changelog for dated updates and related Learning and Error IDs (`.agents/workflows/create-pr.md`).

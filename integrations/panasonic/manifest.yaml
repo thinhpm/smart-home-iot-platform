@@ -1,0 +1,5 @@
+domain: panasonic_cc
+version: 2026.11.1
+url: https://codeload.github.com/sockless-coding/panasonic_cc/zip/refs/tags/2026.11.1
+sha256: 7447cf10b13b0119a8a4a4fbe8eaa6b45dadf9d42e6c1b54848525cd94e4eddb
+prefix: panasonic_cc-2026.11.1/custom_components/panasonic_cc/
